@@ -26,3 +26,32 @@
 
 ### 모바일
 ![모바일 화면](images/mobile.png)
+
+
+## 설계 기준 및 구현 이유
+
+### 1. 시맨틱 태그 선택 이유
+- `header` / `nav`: 상단 고정 로고와 섹션 이동 메뉴를 명확히 구분해 접근성과 검색 엔진 최적화(SEO)를 높이기 위해 사용했습니다.
+- `main`: 페이지의 핵심 콘텐츠 영역임을 명시하기 위해 Hero부터 Contact까지 감쌌습니다.
+- `section`: Hero, About, Skills, Projects, Contact 등 독립적인 주제별 구획을 나누기 위해 사용했습니다.
+- `article`: GitHub API로 불러오는 개별 프로젝트 카드는 각각 독립된 정보 단위이므로 `article`로 구성했습니다.
+- `footer`: 저작권 정보와 소셜 링크 등 페이지 하단 부가 정보를 담기 위해 사용했습니다.
+
+### 2. CSS 변수(`:root`)에 색상과 폰트를 함께 묶은 이유
+- 색상(`--bg-color`, `--text-color` 등)과 폰트(`--font-main`)를 `:root` 변수로 중앙 관리하면, 다크 모드 전환 시 `[data-theme="dark"]`에서 값만 덮어써서 전체 화면에 일관되게 반영할 수 있고, 추후 디자인 변경 시 수정 범위를 최소화할 수 있습니다.
+
+### 3. 인라인 이벤트 대신 `addEventListener`를 사용한 이유
+- HTML(구조)과 JavaScript(동작)를 분리해 유지보수성을 높이기 위해 인라인 `onclick` 대신 `addEventListener`를 사용했습니다. 요소에 여러 이벤트를 유연하게 연결하고 관리하기 쉽습니다.
+
+### 4. Flexbox와 Grid 선택 기준
+- **Flexbox:** 상단 네비게이션(`.nav`), 버튼 그룹(`.hero-buttons`) 등 **1차원(가로 또는 세로 한 방향)** 정렬이 필요한 곳에 사용했습니다.
+- **Grid:** Projects 섹션(`.project-grid`)처럼 화면 크기에 따라 행과 열이 자동으로 재배치되는 **2차원 카드 레이아웃**에 `repeat(auto-fit, minmax(260px, 1fr))`을 적용해 사용했습니다.
+
+### 5. 모바일 퍼스트(Mobile-First) 채택 이유
+- 모바일 환경의 작은 화면과 제한된 성능에 맞춰 가벼운 기본 스타일을 먼저 로드하고, `@media (min-width: 768px)`, `1024px` 미디어쿼리로 태블릿·데스크톱 레이아웃을 확장하는 방식으로 불필요한 스타일 덮어쓰기를 줄이고 렌더링 효율을 높였습니다.
+
+### 6. 추가 구현 및 상태 관리 기준
+- **초기 테마 결정 로직:** `localStorage.getItem('theme') || 'light'`로 저장된 설정을 우선 적용하고, 없으면 라이트 모드로 시작합니다.
+- **저장소 선별 기준 (`filter`):** `repos.filter((repo) => !repo.fork)`를 통해 포크(fork)된 저장소를 제외하고 직접 작성한 저장소만 렌더링합니다.
+- **비동기 분기 처리 (`try/catch/finally`):** `try`에서 `response.ok`로 정상 응답 여부를 확인하고(403 레이트 리밋 포함), `catch`에서 `state.error`를 갱신해 에러 메시지와 재시도 버튼을 표시하며, `finally`에서 `state.isLoading`을 해제하고 화면을 갱신합니다.
+- **파일 책임 분리:** `index.html`(시맨틱 구조), `css/style.css`(디자인·반응형·다크 모드 변수), `js/script.js`(상태 관리·이벤트·API 연동)로 역할을 분리해 유지보수성을 높였습니다.

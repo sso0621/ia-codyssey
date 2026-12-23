@@ -9,33 +9,49 @@ const fadeSections = document.querySelectorAll('.fade-in');
 const projectList = document.querySelector('#project-list');
 const contactForm = document.querySelector('#contact-form');
 
-// 2. 다크 모드 (로컬스토리지 저장 & 유지)
-const savedTheme = localStorage.getItem('theme') || 'light';
-document.documentElement.setAttribute('data-theme', savedTheme);
-themeToggle.textContent = savedTheme === 'dark' ? '☀️' : '🌙';
+const nameInput = document.querySelector('#name');
+const emailInput = document.querySelector('#email');
+const messageInput = document.querySelector('#message');
+
+const nameError = document.querySelector('#name-error');
+const emailError = document.querySelector('#email-error');
+const messageError = document.querySelector('#message-error');
+const formSuccess = document.querySelector('#form-success');
+
+// 2. 상태(State) 중앙 관리
+const state = {
+  theme: localStorage.getItem('theme') || 'light',
+  repos: [],
+  isLoading: false,
+  error: null,
+};
+
+// 3. 다크 모드 (로컬스토리지 저장 & 유지)
+const applyTheme = () => {
+  document.documentElement.setAttribute('data-theme', state.theme);
+  themeToggle.textContent = state.theme === 'dark' ? '☀️' : '🌙';
+};
+
+applyTheme();
 
 themeToggle.addEventListener('click', () => {
-  const currentTheme = document.documentElement.getAttribute('data-theme');
-  const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
-
-  document.documentElement.setAttribute('data-theme', nextTheme);
-  localStorage.setItem('theme', nextTheme);
-  themeToggle.textContent = nextTheme === 'dark' ? '☀️' : '🌙';
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('theme', state.theme);
+  applyTheme();
 });
 
-// 3. 모바일 햄버거 메뉴 토글
+// 4. 모바일 햄버거 메뉴 토글
 menuToggle.addEventListener('click', () => {
   navMenu.classList.toggle('active');
 });
 
-// 메뉴 항목 클릭 시 모바일 메뉴 닫기
 navLinks.forEach((link) => {
   link.addEventListener('click', () => {
     navMenu.classList.remove('active');
   });
 });
 
-// 4. 스크롤 이벤트 (네비 배경 변경 60px & 맨 위로 버튼 300px)
+// 5. 스크롤 이벤트 (네비 배경 변경 60px & 맨 위로 버튼 300px)
 window.addEventListener('scroll', () => {
   if (window.scrollY > 60) {
     header.classList.add('scrolled');
@@ -50,12 +66,11 @@ window.addEventListener('scroll', () => {
   }
 });
 
-// 맨 위로 가기 버튼 클릭
 scrollTopBtn.addEventListener('click', () => {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 
-// 5. 스크롤 등장 애니메이션 (Intersection Observer, threshold 0.2)
+// 6. 스크롤 등장 애니메이션 (Intersection Observer, threshold 0.2)
 const observer = new IntersectionObserver(
   (entries) => {
     entries.forEach((entry) => {
@@ -69,17 +84,58 @@ const observer = new IntersectionObserver(
 
 fadeSections.forEach((section) => observer.observe(section));
 
-// 6. GitHub API 연동 (로딩 / 성공 / 에러 / 빈 상태)
-const GITHUB_USERNAME = 'sso0621'; // 본인 GitHub 아이디
+// 7. GitHub API 상태 기반 렌더링
+const GITHUB_USERNAME = 'sso0621';
+
+const renderProjects = () => {
+  if (state.isLoading) {
+    projectList.innerHTML = `
+      <div class="status-box">
+        <div class="spinner"></div>
+        <p>로딩 중...</p>
+      </div>
+    `;
+    return;
+  }
+
+  if (state.error) {
+    projectList.innerHTML = `
+      <div class="status-box">
+        <p>프로젝트를 불러올 수 없습니다.</p>
+        <button id="retry-btn" class="btn btn-outline retry-btn" type="button">다시 시도</button>
+      </div>
+    `;
+    document.querySelector('#retry-btn').addEventListener('click', loadProjects);
+    return;
+  }
+
+  if (state.repos.length === 0) {
+    projectList.innerHTML = `
+      <div class="status-box">
+        <p>표시할 프로젝트가 없습니다.</p>
+      </div>
+    `;
+    return;
+  }
+
+  projectList.innerHTML = state.repos
+    .map(({ name, description, html_url, stargazers_count, language }) => `
+      <article class="project-card">
+        <h3>${name}</h3>
+        <p>${description || '설명이 등록되지 않은 저장소입니다.'}</p>
+        <div class="project-meta">
+          <span>${language || 'Etc'} · ⭐ ${stargazers_count}</span>
+          <a href="${html_url}" class="project-link" target="_blank" rel="noopener noreferrer">GitHub →</a>
+        </div>
+      </article>
+    `)
+    .join('');
+};
 
 async function loadProjects() {
-  // 로딩 상태
-  projectList.innerHTML = `
-    <div class="status-box">
-      <div class="spinner"></div>
-      <p>로딩 중...</p>
-    </div>
-  `;
+  state.isLoading = true;
+  state.error = null;
+  renderProjects();
 
   try {
     const response = await fetch(`https://api.github.com/users/${GITHUB_USERNAME}/repos`);
@@ -88,88 +144,71 @@ async function loadProjects() {
     }
 
     const repos = await response.json();
-
-    // 빈 상태
-    if (repos.length === 0) {
-      projectList.innerHTML = `
-        <div class="status-box">
-          <p>표시할 프로젝트가 없습니다.</p>
-        </div>
-      `;
-      return;
-    }
-
-    // 성공 상태 (구조분해 할당 + map + 템플릿 리터럴)
-    projectList.innerHTML = repos
-      .map(({ name, description, html_url, stargazers_count, language }) => `
-        <article class="project-card">
-          <h3>${name}</h3>
-          <p>${description || '설명이 등록되지 않은 저장소입니다.'}</p>
-          <div class="project-meta">
-            <span>${language || 'Etc'} · ⭐ ${stargazers_count}</span>
-            <a href="${html_url}" class="project-link" target="_blank" rel="noopener noreferrer">GitHub →</a>
-          </div>
-        </article>
-      `)
-      .join('');
+    // filter로 포크(fork)가 아닌 본인 저장소만 선별 후 상태에 저장
+    state.repos = repos.filter((repo) => !repo.fork);
   } catch (error) {
-    // 에러 상태 + 재시도 버튼
-    projectList.innerHTML = `
-      <div class="status-box">
-        <p>프로젝트를 불러올 수 없습니다.</p>
-        <button id="retry-btn" class="btn btn-outline" type="button" style="margin-top: 1rem;">다시 시도</button>
-      </div>
-    `;
-    document.querySelector('#retry-btn').addEventListener('click', loadProjects);
+    state.error = error.message;
+  } finally {
+    state.isLoading = false;
+    renderProjects();
   }
 }
 
 loadProjects();
 
-// 7. Contact 폼 유효성 검사
-const nameInput = document.querySelector('#name');
-const emailInput = document.querySelector('#email');
-const messageInput = document.querySelector('#message');
-
-const nameError = document.querySelector('#name-error');
-const emailError = document.querySelector('#email-error');
-const messageError = document.querySelector('#message-error');
-const formSuccess = document.querySelector('#form-success');
-
+// 8. Contact 폼 유효성 검사 (실시간 input + 제출 submit)
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const clearErrors = () => {
-  nameError.textContent = '';
-  emailError.textContent = '';
-  messageError.textContent = '';
-  formSuccess.textContent = '';
+const validateName = () => {
+  const isValid = nameInput.value.trim() !== '';
+  nameError.textContent = isValid ? '' : '이름을 입력해 주세요.';
+  return isValid;
 };
+
+const validateEmail = () => {
+  const value = emailInput.value.trim();
+  if (value === '') {
+    emailError.textContent = '이메일을 입력해 주세요.';
+    return false;
+  }
+  if (!emailPattern.test(value)) {
+    emailError.textContent = '올바른 이메일 형식이 아닙니다.';
+    return false;
+  }
+  emailError.textContent = '';
+  return true;
+};
+
+const validateMessage = () => {
+  const isValid = messageInput.value.trim() !== '';
+  messageError.textContent = isValid ? '' : '메시지를 입력해 주세요.';
+  return isValid;
+};
+
+nameInput.addEventListener('input', () => {
+  formSuccess.textContent = '';
+  validateName();
+});
+
+emailInput.addEventListener('input', () => {
+  formSuccess.textContent = '';
+  validateEmail();
+});
+
+messageInput.addEventListener('input', () => {
+  formSuccess.textContent = '';
+  validateMessage();
+});
 
 contactForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  clearErrors();
+  formSuccess.textContent = '';
 
-  let isValid = true;
+  const isNameValid = validateName();
+  const isEmailValid = validateEmail();
+  const isMessageValid = validateMessage();
 
-  if (nameInput.value.trim() === '') {
-    nameError.textContent = '이름을 입력해 주세요.';
-    isValid = false;
-  }
-
-  if (emailInput.value.trim() === '') {
-    emailError.textContent = '이메일을 입력해 주세요.';
-    isValid = false;
-  } else if (!emailPattern.test(emailInput.value.trim())) {
-    emailError.textContent = '올바른 이메일 형식이 아닙니다.';
-    isValid = false;
-  }
-
-  if (messageInput.value.trim() === '') {
-    messageError.textContent = '메시지를 입력해 주세요.';
-    isValid = false;
-  }
-
-  if (isValid) {
+  if (isNameValid && isEmailValid && isMessageValid) {
     formSuccess.textContent = '메시지가 성공적으로 전송되었습니다!';
     contactForm.reset();
   }
